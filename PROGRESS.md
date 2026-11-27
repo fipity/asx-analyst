@@ -109,6 +109,12 @@ Phase 5: Forecasting + walk-forward backtests. **Complete (2026-11-13). Waiting 
 - Every page: "↻ Refresh data" button in the header (starts `daily_update` via POST /api/refresh, no page change; no-JS fallback POST /refresh redirects back) and a data bar under it: "Data updated DD/MM/YYYY HH:MM (age) · prices to close DD/MM/YYYY", warning link if the last run failed. While running: current step ("prices 40/200") + progress line (per-step %, or indeterminate), polled every 3 s; when done: "Refresh finished … Reload to see the new data". Idle re-check every 60 s (skips hidden tabs). `status.data_state()`, GET /api/refresh.
 - 161 tests pass. Browser-checked on the live app with two real refreshes (~3–4 min each, both ok), desktop + phone dark.
 
+## Volume bars coloured by price move (2026-11-27)
+- Company chart (the only chart with volume; dashboard/market pages have none): each volume bar is green when close >= open, red when close < open, using the candle tokens `--up`/`--down` from app.css at 50% opacity (light #1a7f37/#cf222e, dark #3fb950/#f85149). Weekly/monthly bars use the period's first open and last close (`aggregate_payload`). Re-coloured on theme switch.
+- Volume keeps its own scale in the bottom ~22% of the price pane; the price scale now leaves the bottom 26% free so candles never overlap it. Legend shows the full volume with thousands separators (e.g. "Vol 3,643,721").
+- `#chart.volumeBars()` returns the drawn bars ({time, value, color}) for browser checks.
+- Verified: BHP/CBA/PLS × D/W/M × light/dark, every drawn bar's colour and value matched the API's open/close (0 mismatches, flat bars green), e.g. BHP 24/11 O 53.90 C 53.23 red, 25/11 O 51.90 C 52.22 green; PLS week of 16/11 red, month Nov green. 161 tests pass, no JS errors.
+
 ## In progress
 - Nothing.
 

@@ -32,7 +32,24 @@
   const timeKey = (t) => (typeof t === "string" ? t
     : t && t.year ? `${t.year}-${String(t.month).padStart(2, "0")}-${String(t.day).padStart(2, "0")}` : null);
   const fmtPrice = (v) => (v == null ? "—" : v < 1 ? v.toFixed(3) : v.toFixed(2));
-  const fmtVol = (v) => (v == null ? "—" : v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? (v / 1e3).toFixed(0) + "K" : String(v));
+  const fmtVol = (v) => (v == null ? "—" : Math.round(v).toLocaleString("en-AU"));
+  // Volume bars take the candle colours (--up / --down) at half opacity, so they don't drown the price.
+  const VOL_ALPHA = 0.5;
+  const withAlpha = (hex, a) => {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+    return m ? `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${a})` : hex;
+  };
+  // Up bar = close >= open (same rule as the candles). Bars without an open count as up.
+  const isUp = (b) => b[1] == null || b[4] >= b[1];
+  // Price pane layout: candles in the top ~75%, volume on its own scale in the bottom ~22%.
+  const PRICE_MARGINS = { top: 0.08, bottom: 0.26 };
+  const VOL_MARGINS = { top: 0.78, bottom: 0 };
+
+  function volumeData() {
+    const c = colors(), up = withAlpha(c.up, VOL_ALPHA), down = withAlpha(c.down, VOL_ALPHA);
+    return data.ohlcv.filter((b) => b[5] != null && b[4] != null)
+      .map((b) => ({ time: b[0], value: b[5], color: isUp(b) ? up : down }));
+  }
 
   function chartOptions() {
     const c = colors();
@@ -41,7 +58,7 @@
       layout: { background: { color: c.bg }, textColor: c.muted, fontFamily: "system-ui, sans-serif",
                 panes: { separatorColor: c.line, enableResize: true } },
       grid: { vertLines: { color: c.line }, horzLines: { color: c.line } },
-      rightPriceScale: { borderColor: c.line },
+      rightPriceScale: { borderColor: c.line, scaleMargins: PRICE_MARGINS },
       timeScale: { borderColor: c.line, minBarSpacing: 0.05 },
       crosshair: { mode: 0 },
       localization: { dateFormat: "dd/MM/yyyy" },
@@ -199,7 +216,7 @@
     data.ohlcv.forEach((bar, i) => barsByDate.set(bar[0], { bar, i }));
     data.events.forEach((e) => { if (!eventsByDate.has(e.date)) eventsByDate.set(e.date, []); eventsByDate.get(e.date).push(e); });
     data.shorts.forEach((s) => shortsByDate.set(s[0], s[1]));
-    volSeries.setData(data.ohlcv.filter((b) => b[5] != null).map((b) => ({ time: b[0], value: b[5] })));
+    volSeries.setData(volumeData());
     buildPriceSeries();
     buildLowerPanes();
     setRange(state.range);
@@ -213,9 +230,11 @@
 
     chart = LC.createChart(el, chartOptions());
     volSeries = chart.addSeries(LC.HistogramSeries, {
-      priceScaleId: "vol", priceFormat: { type: "volume" }, color: colors().line, lastValueVisible: false, priceLineVisible: false,
+      priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false,
     }, 0);
-    volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    volSeries.priceScale().applyOptions({ scaleMargins: VOL_MARGINS });
+    // Read-only hook for browser checks: the volume bars as drawn ({time, value, color}).
+    el.volumeBars = () => volSeries.data();
     applyData(payload);
 
     chart.subscribeCrosshairMove((p) => { if (p && p.time) showLegend(timeKey(p.time)); });
@@ -224,7 +243,7 @@
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener && mq.addEventListener("change", () => {
       chart.applyOptions(chartOptions());
-      volSeries.applyOptions({ color: colors().line });
+      volSeries.setData(volumeData());
       buildPriceSeries(); buildOverlays(); buildLowerPanes();
     });
   }
